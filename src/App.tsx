@@ -9,6 +9,28 @@ import {
 } from 'firebase/auth';
 import { collection, doc, onSnapshot, setDoc } from 'firebase/firestore';
 import { auth, db, googleProvider, isFirebaseConfigured } from './firebase';
+import {
+  Agenda,
+  Rotina,
+  Biblioteca,
+  FinanceiroExtras,
+  SimuladorMedia,
+  BuscaRapida,
+  PainelWidgets,
+  useWidgets,
+  useColecao,
+  coletarExtras,
+  restaurarExtras,
+  type Foco,
+  type ItemBusca,
+} from './Extras';
+import {
+  Saude,
+  htmlSaude,
+  sessoesNaSemana,
+  type Modalidade,
+  type Sessao,
+} from './Saude';
 
 // --- 1. INTERFACES ---
 interface Materia {
@@ -117,7 +139,11 @@ type Aba =
   | 'anotacoes'
   | 'horas'
   | 'snippets'
-  | 'projetos';
+  | 'projetos'
+  | 'agenda'
+  | 'rotina'
+  | 'biblioteca'
+  | 'saude';
 
 type ChaveColecao =
   | 'materias'
@@ -1072,6 +1098,12 @@ export default function App() {
 
   const inputImportJsonRef = useRef<HTMLInputElement | null>(null);
 
+  // Módulos extras (agenda, rotina, biblioteca...) e widgets do dashboard
+  const [focos, setFocos] = useColecao<Foco>('focos', usuario);
+  const [widgetVisivel, alternarWidget] = useWidgets();
+  const [modalidades, salvarModalidades] = useColecao<Modalidade>('modalidades', usuario);
+  const [sessoes, salvarSessoes] = useColecao<Sessao>('sessoes', usuario);
+
   const [listaMaterias, setListaMaterias] = useState<Materia[]>(() =>
     carregarLocal<Partial<Materia>>('materias').map((m) => ({
       id: m.id ?? Date.now(),
@@ -1363,6 +1395,7 @@ export default function App() {
       audio.play().catch(() => {});
 
       if (modoPomodoro === 'foco') {
+        setFocos([...focos, { id: Date.now(), data: hojeLocal() }]);
         setModoPomodoro('pausa');
         setTempoPomodoro(5 * 60);
       } else {
@@ -1909,7 +1942,7 @@ export default function App() {
     listaSnippets.forEach((s) => {
       html += `<h3>[${escaparHtml(s.linguagem)}] ${escaparHtml(
         s.titulo
-      )}</h3><pre style="background-color: #f1f5f9; padding: 10px; border-radius: 5px; font-family: Consolas, monospace; white-space: pre-wrap;">${escaparHtml(
+      )}</h3><pre style="background-color: #00000; padding: 10px; border-radius: 5px; font-family: Consolas, monospace; white-space: pre-wrap;">${escaparHtml(
         s.codigo
       )}</pre>`;
     });
@@ -1922,6 +1955,8 @@ export default function App() {
       )})</li>`;
     });
     html += `</ul><hr>`;
+
+    html += htmlSaude(modalidades, sessoes);
 
     html += `<h2 style="color: #6d28d9;">🚀 Projetos Kanban</h2><ul>`;
     listaProjetos.forEach((p) => {
@@ -1965,6 +2000,7 @@ export default function App() {
       gastos: listaGastos,
       investimentos: listaInvestimentos,
       orcamentos: listaOrcamentos,
+      extras: coletarExtras(),
     };
     const blob = new Blob([JSON.stringify(pacote, null, 2)], {
       type: 'application/json',
@@ -2003,6 +2039,7 @@ export default function App() {
           salvarColecao('rendas', setListaRendas, rendas);
           salvarColecao('gastos', setListaGastos, gastos);
         }
+        if (dados.extras) restaurarExtras(dados.extras);
         alert('Backup restaurado com sucesso!');
       } catch {
         alert('Arquivo JSON inválido.');
@@ -2210,6 +2247,50 @@ export default function App() {
           </button>
 
           <span className="text-[10px] font-bold text-slate-500 uppercase tracking-wider mb-1 mt-4">
+            Organização
+          </span>
+          <button
+            onClick={() => selecionarAba('agenda')}
+            className={`flex items-center gap-3 px-4 py-2.5 rounded-xl transition-all font-medium text-sm ${
+              abaAtual === 'agenda'
+                ? 'bg-violet-600/15 text-violet-400'
+                : 'text-slate-400 hover:bg-slate-800/50 hover:text-slate-200'
+            }`}
+          >
+            📅 Agenda Semanal
+          </button>
+          <button
+            onClick={() => selecionarAba('rotina')}
+            className={`flex items-center gap-3 px-4 py-2.5 rounded-xl transition-all font-medium text-sm ${
+              abaAtual === 'rotina'
+                ? 'bg-violet-600/15 text-violet-400'
+                : 'text-slate-400 hover:bg-slate-800/50 hover:text-slate-200'
+            }`}
+          >
+            ✅ Rotina e Hábitos
+          </button>
+          <button
+            onClick={() => selecionarAba('biblioteca')}
+            className={`flex items-center gap-3 px-4 py-2.5 rounded-xl transition-all font-medium text-sm ${
+              abaAtual === 'biblioteca'
+                ? 'bg-violet-600/15 text-violet-400'
+                : 'text-slate-400 hover:bg-slate-800/50 hover:text-slate-200'
+            }`}
+          >
+            📖 Biblioteca
+          </button>
+          <button
+            onClick={() => selecionarAba('saude')}
+            className={`flex items-center gap-3 px-4 py-2.5 rounded-xl transition-all font-medium text-sm ${
+              abaAtual === 'saude'
+                ? 'bg-violet-600/15 text-violet-400'
+                : 'text-slate-400 hover:bg-slate-800/50 hover:text-slate-200'
+            }`}
+          >
+            💪 Saúde e Treino
+          </button>
+
+          <span className="text-[10px] font-bold text-slate-500 uppercase tracking-wider mb-1 mt-4">
             Desenvolvimento
           </span>
           <button
@@ -2324,8 +2405,10 @@ export default function App() {
               </p>
             </header>
 
+            <PainelWidgets visivel={widgetVisivel} alternar={alternarWidget} />
+
             <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-5 gap-5 mb-8">
-              <div className="bg-slate-800 border border-slate-700 rounded-2xl p-5 shadow-sm">
+              <div className={`bg-slate-800 border border-slate-700 rounded-2xl p-5 shadow-sm ${widgetVisivel('saldo') ? '' : 'hidden'}`}>
                 <div className="flex items-center gap-3.5 mb-4">
                   <div className="w-11 h-11 rounded-full bg-emerald-500/20 flex items-center justify-center text-emerald-400 text-xl shrink-0">
                     💰
@@ -2349,7 +2432,7 @@ export default function App() {
                 </button>
               </div>
 
-              <div className="bg-slate-800 border border-slate-700 rounded-2xl p-5 shadow-sm">
+              <div className={`bg-slate-800 border border-slate-700 rounded-2xl p-5 shadow-sm ${widgetVisivel('metas') ? '' : 'hidden'}`}>
                 <div className="flex items-center gap-3.5 mb-4">
                   <div className="w-11 h-11 rounded-full bg-blue-500/20 flex items-center justify-center text-blue-400 text-xl shrink-0">
                     🎯
@@ -2369,7 +2452,7 @@ export default function App() {
                 </button>
               </div>
 
-              <div className="bg-slate-800 border border-slate-700 rounded-2xl p-5 shadow-sm">
+              <div className={`bg-slate-800 border border-slate-700 rounded-2xl p-5 shadow-sm ${widgetVisivel('faltas') ? '' : 'hidden'}`}>
                 <div className="flex items-center gap-3.5 mb-4">
                   <div className="w-11 h-11 rounded-full bg-rose-500/20 flex items-center justify-center text-rose-400 text-xl shrink-0">
                     ⚠️
@@ -2393,7 +2476,7 @@ export default function App() {
                 </button>
               </div>
 
-              <div className="bg-slate-800 border border-slate-700 rounded-2xl p-5 shadow-sm">
+              <div className={`bg-slate-800 border border-slate-700 rounded-2xl p-5 shadow-sm ${widgetVisivel('horas') ? '' : 'hidden'}`}>
                 <div className="flex items-center gap-3.5 mb-4">
                   <div className="w-11 h-11 rounded-full bg-cyan-500/20 flex items-center justify-center text-cyan-400 text-xl shrink-0">
                     ⏱️
@@ -2413,7 +2496,7 @@ export default function App() {
                 </button>
               </div>
 
-              <div className="bg-slate-800 border border-slate-700 rounded-2xl p-5 shadow-sm">
+              <div className={`bg-slate-800 border border-slate-700 rounded-2xl p-5 shadow-sm ${widgetVisivel('projetos') ? '' : 'hidden'}`}>
                 <div className="flex items-center gap-3.5 mb-4">
                   <div className="w-11 h-11 rounded-full bg-amber-500/20 flex items-center justify-center text-amber-400 text-xl shrink-0">
                     🚀
@@ -2434,7 +2517,31 @@ export default function App() {
               </div>
             </div>
 
-            <div className="bg-violet-600/10 border border-violet-500/30 rounded-2xl p-6">
+            <div
+              className={`bg-slate-800 border border-slate-700 rounded-2xl p-5 mb-8 flex items-center justify-between gap-4 ${
+                widgetVisivel('treino') ? '' : 'hidden'
+              }`}
+            >
+              <div className="flex items-center gap-3.5">
+                <div className="w-11 h-11 rounded-full bg-violet-500/20 flex items-center justify-center text-violet-300 text-xl shrink-0">
+                  💪
+                </div>
+                <div>
+                  <p className="text-xs font-medium text-slate-400">Saúde e Treino · esta semana</p>
+                  <h3 className="text-2xl font-bold text-white">
+                    {sessoesNaSemana(sessoes)} <span className="text-sm text-slate-500">registros</span>
+                  </h3>
+                </div>
+              </div>
+              <button
+                onClick={() => selecionarAba('saude')}
+                className="text-xs font-bold text-violet-400 hover:text-violet-300 uppercase tracking-wider"
+              >
+                Ver treinos →
+              </button>
+            </div>
+
+            <div className={`bg-violet-600/10 border border-violet-500/30 rounded-2xl p-6 ${widgetVisivel('dica') ? '' : 'hidden'}`}>
               <h3 className="text-lg font-bold text-violet-400 mb-2">Dica Acadêmica</h3>
               <p className="text-sm text-slate-300 leading-relaxed">
                 Mantenha suas mensalidades e receitas em dia na aba Financeiro, atualize seus
@@ -2447,6 +2554,7 @@ export default function App() {
 
         {/* TELA: FINANCEIRO */}
         {abaAtual === 'financeiro' && (
+          <>
           <Financeiro
             rendas={listaRendas}
             gastos={listaGastos}
@@ -2456,6 +2564,21 @@ export default function App() {
             onSalvarGastos={(n) => salvarColecao('gastos', setListaGastos, n)}
             onSalvarInvestimentos={(n) => salvarColecao('investimentos', setListaInvestimentos, n)}
             onSalvarOrcamentos={(n) => salvarColecao('orcamentos', setListaOrcamentos, n)}
+          />
+          <FinanceiroExtras usuario={usuario} />
+          </>
+        )}
+
+        {/* TELAS EXTRAS */}
+        {abaAtual === 'agenda' && <Agenda usuario={usuario} />}
+        {abaAtual === 'rotina' && <Rotina usuario={usuario} focos={focos} />}
+        {abaAtual === 'biblioteca' && <Biblioteca usuario={usuario} />}
+        {abaAtual === 'saude' && (
+          <Saude
+            modalidades={modalidades}
+            salvarModalidades={salvarModalidades}
+            sessoes={sessoes}
+            salvarSessoes={salvarSessoes}
           />
         )}
 
@@ -2704,6 +2827,8 @@ export default function App() {
                 })}
               </div>
             )}
+
+            <SimuladorMedia materias={listaMaterias} />
           </div>
         )}
 
@@ -3182,6 +3307,37 @@ export default function App() {
           </div>
         )}
       </main>
+
+      <BuscaRapida
+        onIr={(a) => selecionarAba(a as Aba)}
+        itens={[
+          ...(
+            [
+              ['dashboard', 'Dashboard'],
+              ['financeiro', 'Financeiro'],
+              ['redes', 'Minhas Redes'],
+              ['materias', 'Disciplinas e Notas'],
+              ['estudos', 'Metas de Estudo'],
+              ['anotacoes', 'Caderno de Aulas'],
+              ['horas', 'Horas Extracurriculares'],
+              ['snippets', 'Cofre de Códigos'],
+              ['projetos', 'Projetos Pessoais'],
+              ['agenda', 'Agenda Semanal'],
+              ['rotina', 'Rotina e Hábitos'],
+              ['biblioteca', 'Biblioteca'],
+              ['saude', 'Saúde e Treino'],
+            ] as const
+          ).map(([aba, titulo]): ItemBusca => ({ tipo: 'Ir para', titulo, aba })),
+          ...listaAnotacoes.map((a): ItemBusca => ({ tipo: 'Anotação', titulo: a.titulo, aba: 'anotacoes' })),
+          ...listaSnippets.map((s): ItemBusca => ({ tipo: 'Código', titulo: s.titulo, aba: 'snippets' })),
+          ...listaEstudos.map((e): ItemBusca => ({ tipo: 'Meta', titulo: e.assunto, aba: 'estudos' })),
+          ...listaProjetos.map((p): ItemBusca => ({ tipo: 'Projeto', titulo: p.titulo, aba: 'projetos' })),
+          ...listaMaterias.map((m): ItemBusca => ({ tipo: 'Disciplina', titulo: m.nome, aba: 'materias' })),
+          ...modalidades
+            .filter((m) => !m.arquivada)
+            .map((m): ItemBusca => ({ tipo: 'Treino', titulo: m.nome, aba: 'saude' })),
+        ]}
+      />
 
       {/* --- MODAIS --- */}
 
