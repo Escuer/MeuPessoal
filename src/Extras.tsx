@@ -19,6 +19,9 @@ export const CHAVES_EXTRAS = [
   'contasFixas',
   'modalidades',
   'sessoes',
+  'treinos',
+  'treinosLog',
+  'atividades',
 ] as const;
 export type ChaveExtra = (typeof CHAVES_EXTRAS)[number];
 
@@ -109,14 +112,6 @@ export interface Foco {
   id: number;
   data: string; // YYYY-MM-DD
 }
-interface Evento {
-  id: number;
-  titulo: string;
-  tipo: 'prova' | 'entrega' | 'aula' | 'outro';
-  data: string;
-  hora: string;
-  semanal: boolean;
-}
 interface Lembrete {
   id: number;
   texto: string;
@@ -185,126 +180,6 @@ const inputCls =
 const cardCls = 'bg-slate-800 border border-slate-700 rounded-2xl p-5';
 const btnPrim =
   'bg-violet-600 hover:bg-violet-700 text-white px-4 py-2.5 rounded-xl text-sm font-semibold shrink-0';
-
-/* =====================================================================
-   1. AGENDA SEMANAL
-   ===================================================================== */
-const COR_TIPO: Record<Evento['tipo'], string> = {
-  prova: 'bg-rose-500/20 text-rose-300 border-rose-500/40',
-  entrega: 'bg-amber-500/20 text-amber-300 border-amber-500/40',
-  aula: 'bg-blue-500/20 text-blue-300 border-blue-500/40',
-  outro: 'bg-slate-700 text-slate-300 border-slate-600',
-};
-
-export function Agenda({ usuario }: { usuario: User | null }) {
-  const [eventos, salvar] = useColecao<Evento>('eventos', usuario);
-  const [offset, setOffset] = useState(0);
-  const [titulo, setTitulo] = useState('');
-  const [tipo, setTipo] = useState<Evento['tipo']>('aula');
-  const [data, setData] = useState(hojeIso());
-  const [hora, setHora] = useState('');
-  const [semanal, setSemanal] = useState(false);
-
-  const dias = useMemo(() => {
-    const base = new Date();
-    const diff = (base.getDay() + 6) % 7; // segunda = 0
-    const segunda = somarDias(isoDe(base), -diff + offset * 7);
-    return Array.from({ length: 7 }, (_, i) => somarDias(segunda, i));
-  }, [offset]);
-
-  const eventosDoDia = (iso: string) =>
-    eventos
-      .filter(
-        (e) =>
-          e.data === iso ||
-          (e.semanal && iso >= e.data && dataDeIso(iso).getDay() === dataDeIso(e.data).getDay())
-      )
-      .sort((a, b) => (a.hora || '99').localeCompare(b.hora || '99'));
-
-  const adicionar = (e: React.FormEvent) => {
-    e.preventDefault();
-    if (!titulo.trim() || !data) return;
-    salvar([{ id: Date.now(), titulo: titulo.trim(), tipo, data, hora, semanal }, ...eventos]);
-    setTitulo('');
-    setHora('');
-    setSemanal(false);
-  };
-
-  const proximas = eventos
-    .filter((e) => !e.semanal && e.data >= hojeIso() && (e.tipo === 'prova' || e.tipo === 'entrega'))
-    .sort((a, b) => a.data.localeCompare(b.data))
-    .slice(0, 4);
-
-  return (
-    <div>
-      <header className="mb-6">
-        <h2 className="text-2xl font-bold text-white mb-1">Agenda Semanal</h2>
-        <p className="text-sm text-slate-400">Provas, entregas e horários fixos de aula ou trabalho.</p>
-      </header>
-
-      <form onSubmit={adicionar} className={`${cardCls} flex flex-wrap gap-3 items-center mb-6`}>
-        <input className={`${inputCls} flex-1 min-w-[180px]`} placeholder="Título (ex: Prova de Redes)" value={titulo} onChange={(e) => setTitulo(e.target.value)} required />
-        <select className={inputCls} value={tipo} onChange={(e) => setTipo(e.target.value as Evento['tipo'])}>
-          <option value="aula">Aula / horário fixo</option>
-          <option value="prova">Prova</option>
-          <option value="entrega">Entrega</option>
-          <option value="outro">Outro</option>
-        </select>
-        <input type="date" className={inputCls} value={data} onChange={(e) => setData(e.target.value)} required />
-        <input type="time" className={inputCls} value={hora} onChange={(e) => setHora(e.target.value)} />
-        <label className="flex items-center gap-2 text-sm text-slate-300">
-          <input type="checkbox" checked={semanal} onChange={(e) => setSemanal(e.target.checked)} />
-          Repete toda semana
-        </label>
-        <button className={btnPrim}>+ Adicionar</button>
-      </form>
-
-      {proximas.length > 0 && (
-        <div className="mb-6 flex flex-wrap gap-2">
-          {proximas.map((p) => (
-            <span key={p.id} className={`px-3 py-1.5 rounded-lg text-xs font-semibold border ${COR_TIPO[p.tipo]}`}>
-              {p.titulo} — {p.data.split('-').reverse().slice(0, 2).join('/')}
-            </span>
-          ))}
-        </div>
-      )}
-
-      <div className="flex items-center gap-2 mb-4">
-        <button onClick={() => setOffset((o) => o - 1)} className="px-3 py-1.5 rounded-lg bg-slate-800 border border-slate-700 text-slate-300 hover:bg-slate-700">←</button>
-        <button onClick={() => setOffset(0)} className="px-3 py-1.5 rounded-lg bg-slate-800 border border-slate-700 text-slate-300 hover:bg-slate-700 text-sm">Esta semana</button>
-        <button onClick={() => setOffset((o) => o + 1)} className="px-3 py-1.5 rounded-lg bg-slate-800 border border-slate-700 text-slate-300 hover:bg-slate-700">→</button>
-      </div>
-
-      <div className="grid grid-cols-1 md:grid-cols-7 gap-3">
-        {dias.map((iso) => {
-          const ehHoje = iso === hojeIso();
-          return (
-            <div key={iso} className={`rounded-2xl border p-3 min-h-[140px] ${ehHoje ? 'border-violet-500 bg-violet-500/5' : 'border-slate-700 bg-slate-800'}`}>
-              <p className={`text-xs font-bold mb-2 ${ehHoje ? 'text-violet-300' : 'text-slate-400'}`}>
-                {DIAS_SEMANA[dataDeIso(iso).getDay()]} {iso.slice(8)}/{iso.slice(5, 7)}
-              </p>
-              <div className="flex flex-col gap-1.5">
-                {eventosDoDia(iso).map((ev) => (
-                  <div key={ev.id} className={`group relative text-xs rounded-lg border px-2 py-1.5 ${COR_TIPO[ev.tipo]}`}>
-                    <p className="font-semibold pr-4">{ev.titulo}</p>
-                    <p className="opacity-70">{ev.hora || 'dia todo'}{ev.semanal ? ' · semanal' : ''}</p>
-                    <button
-                      onClick={() => window.confirm('Apagar este evento?') && salvar(eventos.filter((x) => x.id !== ev.id))}
-                      className="absolute top-1 right-1.5 opacity-60 hover:opacity-100"
-                      title="Apagar"
-                    >
-                      ✕
-                    </button>
-                  </div>
-                ))}
-              </div>
-            </div>
-          );
-        })}
-      </div>
-    </div>
-  );
-}
 
 /* =====================================================================
    2. ROTINA: lembretes, hábitos, brain dump e resumo do Pomodoro

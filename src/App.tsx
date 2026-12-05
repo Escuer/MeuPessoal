@@ -1,6 +1,7 @@
 import React, { useState, useEffect, useRef, useMemo } from 'react';
 import ReactQuill from 'react-quill-new';
 import 'react-quill-new/dist/quill.snow.css';
+import './quill-dark.css';
 import {
   type User,
   onAuthStateChanged,
@@ -10,7 +11,6 @@ import {
 import { collection, doc, onSnapshot, setDoc } from 'firebase/firestore';
 import { auth, db, googleProvider, isFirebaseConfigured } from './firebase';
 import {
-  Agenda,
   Rotina,
   Biblioteca,
   FinanceiroExtras,
@@ -24,13 +24,8 @@ import {
   type Foco,
   type ItemBusca,
 } from './Extras';
-import {
-  Saude,
-  htmlSaude,
-  sessoesNaSemana,
-  type Modalidade,
-  type Sessao,
-} from './Saude';
+import { Agenda } from './Agenda';
+import { Saude, htmlSaude, useSaude, resumoSemana } from './Saude';
 
 // --- 1. INTERFACES ---
 interface Materia {
@@ -160,6 +155,24 @@ type ChaveColecao =
   | 'orcamentos';
 
 type CampoNota = 'n1' | 'n2' | 'n3';
+
+// Formatos aceitos no editor de notas (ignora cores coladas, que ficariam ilegíveis no tema escuro)
+const FORMATOS_QUILL = ['header', 'bold', 'italic', 'underline', 'link', 'list'];
+
+const ATALHOS_REDE = [
+  { nome: 'GitHub', icone: '🐙' },
+  { nome: 'LinkedIn', icone: '💼' },
+  { nome: 'Portfólio', icone: '🌐' },
+  { nome: 'Instagram', icone: '📸' },
+  { nome: 'YouTube', icone: '▶️' },
+  { nome: 'Drive', icone: '📁' },
+];
+
+function iconeRede(nome: string): string {
+  const n = nome.toLowerCase();
+  const achado = ATALHOS_REDE.find((a) => n.includes(a.nome.toLowerCase()));
+  return achado ? achado.icone : '🔗';
+}
 
 const CATEGORIAS_INVESTIMENTO = [
   'Renda Fixa',
@@ -1101,8 +1114,7 @@ export default function App() {
   // Módulos extras (agenda, rotina, biblioteca...) e widgets do dashboard
   const [focos, setFocos] = useColecao<Foco>('focos', usuario);
   const [widgetVisivel, alternarWidget] = useWidgets();
-  const [modalidades, salvarModalidades] = useColecao<Modalidade>('modalidades', usuario);
-  const [sessoes, salvarSessoes] = useColecao<Sessao>('sessoes', usuario);
+  const saude = useSaude(usuario);
 
   const [listaMaterias, setListaMaterias] = useState<Materia[]>(() =>
     carregarLocal<Partial<Materia>>('materias').map((m) => ({
@@ -1956,7 +1968,7 @@ export default function App() {
     });
     html += `</ul><hr>`;
 
-    html += htmlSaude(modalidades, sessoes);
+    html += htmlSaude(saude);
 
     html += `<h2 style="color: #6d28d9;">🚀 Projetos Kanban</h2><ul>`;
     listaProjetos.forEach((p) => {
@@ -2529,7 +2541,7 @@ export default function App() {
                 <div>
                   <p className="text-xs font-medium text-slate-400">Saúde e Treino · esta semana</p>
                   <h3 className="text-2xl font-bold text-white">
-                    {sessoesNaSemana(sessoes)} <span className="text-sm text-slate-500">registros</span>
+                    {resumoSemana(saude)} <span className="text-sm text-slate-500">registros</span>
                   </h3>
                 </div>
               </div>
@@ -2573,14 +2585,7 @@ export default function App() {
         {abaAtual === 'agenda' && <Agenda usuario={usuario} />}
         {abaAtual === 'rotina' && <Rotina usuario={usuario} focos={focos} />}
         {abaAtual === 'biblioteca' && <Biblioteca usuario={usuario} />}
-        {abaAtual === 'saude' && (
-          <Saude
-            modalidades={modalidades}
-            salvarModalidades={salvarModalidades}
-            sessoes={sessoes}
-            salvarSessoes={salvarSessoes}
-          />
-        )}
+        {abaAtual === 'saude' && <Saude dados={saude} />}
 
         {/* TELA: REDES SOCIAIS */}
         {abaAtual === 'redes' && (
@@ -2623,13 +2628,7 @@ export default function App() {
                   >
                     <div className="flex items-center gap-4 overflow-hidden">
                       <div className="w-10 h-10 rounded-full bg-slate-700 flex items-center justify-center text-xl shrink-0">
-                        {rede.plataforma === 'GitHub'
-                          ? '🐙'
-                          : rede.plataforma === 'LinkedIn'
-                          ? '💼'
-                          : rede.plataforma === 'Portfólio'
-                          ? '🌐'
-                          : '🔗'}
+                        {iconeRede(rede.plataforma)}
                       </div>
                       <div className="overflow-hidden">
                         <h3 className="font-bold text-white">{rede.plataforma}</h3>
@@ -3333,9 +3332,9 @@ export default function App() {
           ...listaEstudos.map((e): ItemBusca => ({ tipo: 'Meta', titulo: e.assunto, aba: 'estudos' })),
           ...listaProjetos.map((p): ItemBusca => ({ tipo: 'Projeto', titulo: p.titulo, aba: 'projetos' })),
           ...listaMaterias.map((m): ItemBusca => ({ tipo: 'Disciplina', titulo: m.nome, aba: 'materias' })),
-          ...modalidades
-            .filter((m) => !m.arquivada)
-            .map((m): ItemBusca => ({ tipo: 'Treino', titulo: m.nome, aba: 'saude' })),
+          ...saude.treinos
+            .filter((t) => !t.arquivado)
+            .map((t): ItemBusca => ({ tipo: 'Treino', titulo: t.nome, aba: 'saude' })),
         ]}
       />
 
@@ -3347,16 +3346,30 @@ export default function App() {
           <div className="bg-slate-800 border border-slate-700 w-full max-w-md rounded-2xl p-6 shadow-2xl">
             <h3 className="text-xl font-bold text-white mb-6">Adicionar Link</h3>
             <form onSubmit={salvarRede} className="flex flex-col gap-4">
-              <select
+              <div className="flex flex-wrap gap-2">
+                {ATALHOS_REDE.map((a) => (
+                  <button
+                    key={a.nome}
+                    type="button"
+                    onClick={() => setInputPlataforma(a.nome)}
+                    className={`px-3 py-1.5 rounded-lg text-xs font-semibold border ${
+                      inputPlataforma === a.nome
+                        ? 'bg-violet-600 border-violet-600 text-white'
+                        : 'bg-slate-900 border-slate-700 text-slate-300 hover:border-slate-500'
+                    }`}
+                  >
+                    {a.icone} {a.nome}
+                  </button>
+                ))}
+              </div>
+              <input
+                type="text"
+                required
+                placeholder="Nome do link (ex: Meu portfólio, Drive da faculdade)"
                 value={inputPlataforma}
                 onChange={(e) => setInputPlataforma(e.target.value)}
                 className="bg-slate-900 border border-slate-700 rounded-xl p-3 text-white outline-none focus:border-violet-500"
-              >
-                <option value="GitHub">GitHub</option>
-                <option value="LinkedIn">LinkedIn</option>
-                <option value="Portfólio">Portfólio Web</option>
-                <option value="Outro">Outro Link</option>
-              </select>
+              />
               <input
                 type="text"
                 placeholder="https://github.com/seu-usuario"
@@ -3651,12 +3664,13 @@ export default function App() {
                   ))}
                 </select>
               </div>
-              <div className="flex-1 bg-white rounded-xl overflow-y-auto border border-slate-700 text-slate-900 flex flex-col mt-1">
+              <div className="flex-1 bg-slate-900 rounded-xl overflow-y-auto border border-slate-700 flex flex-col mt-1">
                 <ReactQuill
                   theme="snow"
+                  formats={FORMATOS_QUILL}
                   value={inputTextoAnotacao}
                   onChange={setInputTextoAnotacao}
-                  className="flex-1 flex flex-col"
+                  className="quill-dark flex-1 flex flex-col"
                   placeholder="Digite suas notas com formatação..."
                 />
               </div>
@@ -3717,12 +3731,13 @@ export default function App() {
                   ))}
                 </select>
               </div>
-              <div className="flex-1 bg-white rounded-xl overflow-y-auto border border-slate-700 text-slate-900 flex flex-col mt-1">
+              <div className="flex-1 bg-slate-900 rounded-xl overflow-y-auto border border-slate-700 flex flex-col mt-1">
                 <ReactQuill
                   theme="snow"
+                  formats={FORMATOS_QUILL}
                   value={inputConteudoEstudo}
                   onChange={setInputConteudoEstudo}
-                  className="flex-1 flex flex-col"
+                  className="quill-dark flex-1 flex flex-col"
                   placeholder="Material de apoio, resumos, links..."
                 />
               </div>

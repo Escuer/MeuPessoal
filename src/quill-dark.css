@@ -1,0 +1,57 @@
+/* Tema escuro para o editor de notas (Caderno de Aulas e Metas de Estudo) */
+.quill-dark { background: #0f172a; }
+.quill-dark .ql-toolbar.ql-snow {
+  background: #1e293b;
+  border: none;
+  border-bottom: 1px solid #334155;
+  position: sticky;
+  top: 0;
+  z-index: 5;
+}
+.quill-dark .ql-container.ql-snow {
+  border: none;
+  font-size: 15px;
+  color: #e2e8f0;
+}
+.quill-dark .ql-editor { min-height: 55vh; line-height: 1.65; caret-color: #a78bfa; }
+.quill-dark .ql-editor.ql-blank::before { color: #64748b; font-style: normal; }
+.quill-dark .ql-editor a { color: #a78bfa; }
+.quill-dark .ql-editor ::selection { background: rgba(124, 58, 237, 0.45); }
+
+/* Ícones e textos da barra */
+.quill-dark .ql-snow .ql-stroke { stroke: #cbd5e1; }
+.quill-dark .ql-snow .ql-fill { fill: #cbd5e1; }
+.quill-dark .ql-snow .ql-picker { color: #cbd5e1; }
+.quill-dark .ql-snow .ql-picker-label { border-color: transparent; }
+.quill-dark .ql-snow .ql-picker-options {
+  background: #1e293b;
+  border: 1px solid #334155;
+  box-shadow: 0 10px 25px rgba(0, 0, 0, 0.45);
+}
+.quill-dark .ql-snow .ql-picker-item:hover,
+.quill-dark .ql-snow .ql-picker-item.ql-selected { color: #a78bfa; }
+
+/* Hover / ativo em roxo */
+.quill-dark .ql-snow.ql-toolbar button:hover .ql-stroke,
+.quill-dark .ql-snow.ql-toolbar button.ql-active .ql-stroke,
+.quill-dark .ql-snow .ql-picker-label:hover .ql-stroke,
+.quill-dark .ql-snow .ql-picker-label.ql-active .ql-stroke { stroke: #a78bfa; }
+.quill-dark .ql-snow.ql-toolbar button:hover .ql-fill,
+.quill-dark .ql-snow.ql-toolbar button.ql-active .ql-fill { fill: #a78bfa; }
+.quill-dark .ql-snow .ql-picker-label:hover,
+.quill-dark .ql-snow .ql-picker-label.ql-active { color: #a78bfa; }
+
+/* Janelinha de inserir link */
+.quill-dark .ql-snow .ql-tooltip {
+  background: #1e293b;
+  border: 1px solid #334155;
+  color: #e2e8f0;
+  box-shadow: 0 10px 25px rgba(0, 0, 0, 0.45);
+}
+.quill-dark .ql-snow .ql-tooltip input[type='text'] {
+  background: #0f172a;
+  border: 1px solid #334155;
+  color: #e2e8f0;
+}
+.quill-dark .ql-snow .ql-tooltip a.ql-action,
+.quill-dark .ql-snow .ql-tooltip a.ql-remove { color: #a78bfa; }
